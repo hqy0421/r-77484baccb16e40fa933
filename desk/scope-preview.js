@@ -13,7 +13,7 @@ function callChange(effect) {
   const ready = effect.willBeReady ? "将满足调用条件"
     : effect.wasReady ? "将缺少调用条件" : "调用条件仍未满足";
   const remaining = effect.remaining.length ? " · " + effect.remaining.join("、") : "";
-  return node("li", {}, codeText(effect.port), " · " + direction + " · " + ready + remaining);
+  return node("li", {}, codeText(effect.port + " · " + (effect.branch ?? "未裁决")), " · " + direction + " · " + ready + remaining);
 }
 
 function decisionEffects(row) {

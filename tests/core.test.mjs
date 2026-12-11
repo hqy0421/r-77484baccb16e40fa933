@@ -70,7 +70,7 @@ test("恢复本地批准拒收不连续版次", () => {
 
 test("惰性运算严格核对输出契约", () => {
   const artifact = readArtifact({ schema: 1, id: "test", ports: [{
-    id: "title", version: "1.0.0", abi: { input: { kind: "text" }, output: { kind: "flag" } },
+    id: "title", branch: "main", version: "1.0.0", abi: { input: { kind: "text" }, output: { kind: "flag" } },
     operation: "trim"
   }] });
   assert.throws(() => executePort(artifact.ports[0], "标题"), /布尔值/);

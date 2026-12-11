@@ -20,6 +20,7 @@ function callRequirements(entry) {
   const { call, permit, row, ready } = entry;
   const conditions = definitions([
     ["公开出口", codeText(call.port)],
+    ["匹配分支", entry.branch ? codeText(entry.branch) : "未裁决"],
     ["所需能力", call.capability],
     ["接受版本", printInterval(call.accept)],
     ["调用 ABI", describeSignature(call.abi)],
@@ -38,9 +39,9 @@ function callRequirements(entry) {
 }
 
 export function callsTable(calls) {
-  return gridTable(["调用", "实际出口", "输入", "返回", "执行时间"], calls.map(call => [
+  return gridTable(["调用", "实际分支", "输入", "返回", "执行时间"], calls.map(call => [
     call.id,
-    codeText(call.port + "@" + call.version),
+    codeText(call.port + "@" + call.version + " · " + call.branch),
     codeText(canonical(call.input)),
     codeText(canonical(call.output)),
     call.elapsedMs.toFixed(2) + " ms"

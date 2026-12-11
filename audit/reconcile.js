@@ -1,6 +1,7 @@
 import { describeSignature, sameSignature } from "../contract/abi.js";
 import { indexPort } from "../evidence/index.js";
 import { reproduceWitness } from "../runtime/operation.js";
+import { branchKey } from "../contract/branch.js";
 
 function mismatch(code, port, message) {
   return { code, port, message };
@@ -8,44 +9,47 @@ function mismatch(code, port, message) {
 
 function checkIndexRow(expected, actual, artifactId) {
   if (!actual) {
-    return [mismatch("absent", expected.id, "索引列出此项，实际产物没有对应实现。")];
+    return [mismatch("absent", expected.id + "::" + expected.branch, "索引列出此项，实际产物没有对应实现。")];
   }
   const issues = [];
   if (expected.version.text !== actual.version.text) {
-    issues.push(mismatch("version", expected.id,
+    issues.push(mismatch("version", actual.id + "::" + actual.branch,
       "索引版本 " + expected.version.text + "，实际版本 " + actual.version.text));
   }
   if (!sameSignature(expected.abi, actual.abi)) {
-    issues.push(mismatch("signature", expected.id,
+    issues.push(mismatch("signature", actual.id + "::" + actual.branch,
       "实际 ABI " + describeSignature(actual.abi) + "，索引来源 " + artifactId));
   }
   return issues;
 }
 
-function checkActualPort(index, actual, artifact) {
-  const found = indexPort(index, actual.id);
+function checkActualPort(build, actual, artifact) {
+  const found = indexPort(build.index, actual.id, actual.branch);
   if (!found) {
-    return mismatch("unindexed", actual.id, "实际实现没有编入产物索引。");
+    return mismatch("unindexed", actual.id + "::" + actual.branch, "实际实现没有编入产物索引。");
   }
   if (found.port.artifact !== artifact.id) {
-    return mismatch("wrong-artifact", actual.id, "重复或误放实现，索引来源 " + found.port.artifact);
+    return mismatch("wrong-artifact", actual.id + "::" + actual.branch,
+      "重复或误放实现，索引来源 " + found.port.artifact);
   }
   return null;
 }
 
 function checkArtifact(build, expected, actual) {
   const expectedPorts = build.index.ports.filter(port => port.artifact === expected.id);
-  const actualPorts = new Map(actual.ports.map(port => [port.id, port]));
+  const actualPorts = new Map(actual.ports.map(port => [
+    branchKey(port.id, port.branch), port
+  ]));
   const issues = [];
   if (actual.id !== expected.id) {
     issues.push(mismatch("identity", null, "实际产物标识为 " + actual.id));
   }
   for (const expectedPort of expectedPorts) {
-    const port = actualPorts.get(expectedPort.id);
+    const port = actualPorts.get(branchKey(expectedPort.id, expectedPort.branch));
     issues.push(...checkIndexRow(expectedPort, port, expected.id));
   }
   for (const port of actual.ports) {
-    const issue = checkActualPort(build.index, port, expected);
+    const issue = checkActualPort(build, port, actual);
     if (issue) issues.push(issue);
   }
   return {
@@ -78,18 +82,18 @@ async function reconcileArtifact(build, descriptor, loader) {
 
 function checkReproduction(row, artifacts) {
   if (!row.eligible) {
-    return { id: row.id, state: "held", message: "逐出口审计仍有隔离原因" };
+    return { id: row.id, branch: row.branch, key: row.key, state: "held", message: "逐出口审计仍有隔离原因" };
   }
   const inspection = artifacts.get(row.artifact.id);
   if (!inspection || inspection.state !== "verified") {
-    return { id: row.id, state: "unverified", message: "实际产物尚无法与索引对齐" };
+    return { id: row.id, branch: row.branch, key: row.key, state: "unverified", message: "实际产物尚无法与索引对齐" };
   }
   try {
-    const implementation = inspection.implementations.get(row.id);
+    const implementation = inspection.implementations.get(row.key);
     const output = reproduceWitness(implementation, row.witness);
-    return { id: row.id, state: "reproduced", output };
+    return { id: row.id, branch: row.branch, key: row.key, state: "reproduced", output };
   } catch (error) {
-    return { id: row.id, state: "unverified", message: error.message };
+    return { id: row.id, branch: row.branch, key: row.key, state: "unverified", message: error.message };
   }
 }
 

@@ -71,22 +71,23 @@ function describePort(row) {
 function portCard(row, session) {
   const checkbox = node("input", {
     type: "checkbox",
-    id: "approve-" + row.id,
-    "data-port": row.id,
+    id: "approve-" + row.key.replace("::", "-"),
+    "data-port": row.key,
     disabled: !row.eligible || session.stale,
-    checked: session.selection.has(row.id)
+    checked: session.selection.has(row.key)
   });
-  const approved = session.original.has(row.id);
-  const selected = session.selection.has(row.id);
+  const approved = session.original.has(row.key);
+  const selected = session.selection.has(row.key);
   const flags = [
-    badge(row.eligible ? "可批准" : "隔离", row.eligible ? "good" : "bad")
+    badge(row.eligible ? "可批准" : "隔离", row.eligible ? "good" : "bad"),
+    badge("分支 " + row.branch, "neutral")
   ];
   if (approved) flags.push(badge("当前批准", "accent"));
   if (selected !== approved) flags.push(badge(selected ? "待批准" : "待撤出", "warning"));
   const heading = node("div", { class: "port-title" },
-    node("h3", {}, row.label), codeText(row.id)
+    node("h3", {}, row.label), codeText(row.id + " · " + row.branch)
   );
-  return node("article", { class: "port-card", "data-port-row": row.id },
+  return node("article", { class: "port-card", "data-port-row": row.key },
     node("div", { class: "port-heading" },
       heading, node("div", { class: "chips" }, flags)
     ),
@@ -167,7 +168,7 @@ function comparisonRow(row) {
     return (port.declaration?.version.text ?? "未声明") + " · " + (port.eligible ? "可批准" : "隔离");
   };
   return [
-    codeText(row.id),
+    codeText(row.id + " · " + row.branch),
     badge(changeNames[row.kind], row.kind === "same" ? "neutral" : "warning"),
     versionAndEligibility(row.before),
     versionAndEligibility(row.after),

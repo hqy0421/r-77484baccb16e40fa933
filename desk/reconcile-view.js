@@ -42,11 +42,11 @@ function issueDetails(issues) {
 
 function renderWitnesses(result) {
   const rows = result.witnesses.map(witness => [
-    codeText(witness.id),
+    codeText(witness.id + " · " + witness.branch),
     badge(...witnessStates[witness.state]),
     witness.state === "reproduced" ? codeText(canonical(witness.output)) : witness.message
   ]);
-  return gridTable(["出口", "见证复验", "返回或原因"], rows, "见证复验结果");
+  return gridTable(["出口分支", "见证复验", "返回或原因"], rows, "见证复验结果");
 }
 
 function reconciliationSummary(result) {

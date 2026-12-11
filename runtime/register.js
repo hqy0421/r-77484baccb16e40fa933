@@ -1,13 +1,14 @@
 import { fields, list, textValue, id, ordinal, digest, unique, oneOf } from "../contract/fields.js";
 
 function readCall(raw, path) {
-  fields(raw, ["id", "port", "capability", "version", "digest", "input", "output", "elapsedMs"], path);
+  fields(raw, ["id", "port", "branch", "capability", "version", "digest", "input", "output", "elapsedMs"], path);
   if (typeof raw.elapsedMs !== "number" || !Number.isFinite(raw.elapsedMs) || raw.elapsedMs < 0) {
     throw new Error(path + " · 无效的计时");
   }
   return {
     id: id(raw.id, path + ".id"),
     port: id(raw.port, path + ".port"),
+    branch: id(raw.branch, path + ".branch"),
     capability: id(raw.capability, path + ".capability"),
     version: textValue(raw.version, path + ".version"),
     digest: digest(raw.digest, path + ".digest"),

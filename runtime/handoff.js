@@ -19,7 +19,7 @@ function fillSlot(receipt, slot) {
   if (field.issue) return { issue: slot.label + " · " + field.issue };
   const issue = valueIssue(slot.shape, field.value);
   if (issue) return { issue: slot.label + " · " + issue };
-  return { entry: { ...slot, port: call.port, value: field.value } };
+  return { entry: { ...slot, port: call.port, branch: call.branch, value: field.value } };
 }
 
 export function prepareHandoff(report, approval, receipt, ticket, template) {

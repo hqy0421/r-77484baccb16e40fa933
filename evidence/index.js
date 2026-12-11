@@ -1,7 +1,7 @@
-import { FormatError, canonical, digest, fields, id, namedRows, oneOf, textValue } from "../contract/fields.js";
+import { FormatError, canonical, digest, fields, id, list, namedRows, oneOf, textValue, unique } from "../contract/fields.js";
 import { parseVersion } from "../contract/version.js";
 import { parseSignature } from "../contract/abi.js";
-
+import { branchKey } from "../contract/branch.js";
 function readArtifact(raw, path) {
   fields(raw, ["id", "digest", "size"], path);
   if (!Number.isSafeInteger(raw.size) || raw.size < 1 || raw.size > 20000) {
@@ -15,9 +15,10 @@ function readArtifact(raw, path) {
 }
 
 function readPort(raw, path) {
-  fields(raw, ["id", "artifact", "capability", "version", "abi", "visibility"], path);
+  fields(raw, ["id", "branch", "artifact", "capability", "version", "abi", "visibility"], path);
   return {
     id: id(raw.id, path + ".id"),
+    branch: id(raw.branch, path + ".branch"),
     artifact: id(raw.artifact, path + ".artifact"),
     capability: id(raw.capability, path + ".capability"),
     version: parseVersion(raw.version, path + ".version"),
@@ -26,11 +27,17 @@ function readPort(raw, path) {
   };
 }
 
+function readPorts(raw, path) {
+  const rows = list(raw, path, 24 * 4).map((row, index) => readPort(row, path + "[" + index + "]"));
+  // 同一出口可在不同分支下重复，但 (出口, 分支) 组合必须唯一。
+  return unique(rows, port => branchKey(port.id, port.branch), path);
+}
+
 export function readIndex(raw) {
   fields(raw, ["schema", "plugin", "build", "artifacts", "ports"], "index");
   oneOf(raw.schema, [1], "index.schema");
   const artifacts = namedRows(raw.artifacts, "index.artifacts", readArtifact);
-  const ports = namedRows(raw.ports, "index.ports", readPort);
+  const ports = readPorts(raw.ports, "index.ports");
   return {
     plugin: id(raw.plugin, "index.plugin"),
     build: id(raw.build, "index.build"),
@@ -40,9 +47,10 @@ export function readIndex(raw) {
 }
 
 function readWitness(raw, path) {
-  fields(raw, ["id", "artifact", "artifactDigest", "version", "abi", "input", "output", "label"], path);
+  fields(raw, ["id", "branch", "artifact", "artifactDigest", "version", "abi", "input", "output", "label"], path);
   return {
     id: id(raw.id, path + ".id"),
+    branch: id(raw.branch, path + ".branch"),
     artifact: id(raw.artifact, path + ".artifact"),
     artifactDigest: digest(raw.artifactDigest, path + ".artifactDigest"),
     version: parseVersion(raw.version, path + ".version"),
@@ -56,10 +64,15 @@ function readWitness(raw, path) {
 export function readWitnessSet(raw) {
   fields(raw, ["schema", "plugin", "build", "witnesses"], "witness");
   oneOf(raw.schema, [1], "witness.schema");
+  const witnesses = unique(
+    raw.witnesses.map((row, index) => readWitness(row, "witness.witnesses[" + index + "]")),
+    witness => branchKey(witness.id, witness.branch),
+    "witness.witnesses"
+  );
   return {
     plugin: id(raw.plugin, "witness.plugin"),
     build: id(raw.build, "witness.build"),
-    witnesses: namedRows(raw.witnesses, "witness.witnesses", readWitness)
+    witnesses
   };
 }
 
@@ -79,13 +92,17 @@ export function alignBuild(catalogueEntry, manifest, index, witnessSet) {
   return issues;
 }
 
-export function indexPort(index, portId) {
-  const port = index.ports.find(row => row.id === portId);
+export function indexPort(index, portId, branch) {
+  const port = index.ports.find(row => row.id === portId && row.branch === branch);
   if (!port) {
     return null;
   }
   const artifact = index.artifacts.find(row => row.id === port.artifact);
   return { port, artifact };
+}
+
+export function indexBranches(index, portId) {
+  return index.ports.filter(row => row.id === portId);
 }
 
 export function describeWitness(witness) {

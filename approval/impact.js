@@ -2,12 +2,13 @@ import { approvalCandidates } from "../audit/report.js";
 import { explainPlan, planTicket } from "../runtime/preflight.js";
 
 function impactOfCall(before, after, selected, original) {
-  const wasApproved = original.has(before.port);
-  const willBeApproved = selected.has(after.port);
+  const wasApproved = original.has(before.key);
+  const willBeApproved = selected.has(after.key);
   if (wasApproved === willBeApproved) return null;
   return {
     id: after.id,
     port: after.port,
+    branch: after.branch,
     kind: willBeApproved ? "grant" : "withdraw",
     wasReady: before.ready,
     willBeReady: after.ready,

@@ -1,12 +1,14 @@
 import { assertValue, parseSignature, sameSignature } from "../contract/abi.js";
-import { FormatError, canonical, fields, id, namedRows, oneOf, textValue } from "../contract/fields.js";
+import { FormatError, canonical, fields, id, namedRows, oneOf, textValue, unique } from "../contract/fields.js";
 import { parseVersion } from "../contract/version.js";
+import { branchKey } from "../contract/branch.js";
 
-const operations = ["trim", "upper", "count", "decorate", "caption", "layout"];
+const operations = ["trim", "upper", "count", "decorate", "caption", "layout", "layout-text"];
 
 function readImplementation(raw, path) {
-  fields(raw, ["id", "version", "abi", "operation", "prefix"], path);
+  fields(raw, ["id", "branch", "version", "abi", "operation", "prefix"], path);
   const operation = oneOf(raw.operation, operations, path + ".operation");
+  const branch = id(raw.branch, path + ".branch");
   const prefix = raw.prefix == null ? null : textValue(raw.prefix, path + ".prefix", 30);
   if (operation === "decorate" && prefix === null) {
     throw new FormatError(path, "装饰器必须给出固定前缀");
@@ -16,6 +18,8 @@ function readImplementation(raw, path) {
   }
   return {
     id: id(raw.id, path + ".id"),
+    branch,
+    key: branchKey(raw.id, branch),
     version: parseVersion(raw.version, path + ".version"),
     abi: parseSignature(raw.abi, path + ".abi"),
     operation,
@@ -26,9 +30,14 @@ function readImplementation(raw, path) {
 export function readArtifact(raw) {
   fields(raw, ["schema", "id", "ports"], "artifact");
   oneOf(raw.schema, [1], "artifact.schema");
+  const ports = unique(
+    raw.ports.map((row, index) => readImplementation(row, "artifact.ports[" + index + "]")),
+    port => branchKey(port.id, port.branch),
+    "artifact.ports"
+  );
   return {
     id: id(raw.id, "artifact.id"),
-    ports: namedRows(raw.ports, "artifact.ports", readImplementation, 24)
+    ports
   };
 }
 
@@ -36,9 +45,11 @@ export function implementationFor(artifact, expected) {
   if (artifact.id !== expected.artifact) {
     throw new Error("产物标识与批准出口的来源不一致");
   }
-  const port = artifact.ports.find(port => port.id === expected.port);
+  const port = artifact.ports.find(
+    row => row.id === expected.port && row.branch === expected.branch
+  );
   if (!port) {
-    throw new Error("产物没有批准的实际出口 " + expected.port);
+    throw new Error("产物没有批准的实际出口分支 " + expected.port + " · " + expected.branch);
   }
   if (port.version.text !== expected.version || !sameSignature(port.abi, expected.abi)) {
     throw new Error("产物出口契约与批准范围不同");
@@ -60,21 +71,23 @@ function runOperation(operation, input) {
       return { caption: input.title.trim(), valid: input.title.trim().length > 0 };
     case "layout":
       return { width: Array.from(input.caption).length * input.scale, fits: input.scale > 0 };
+    case "layout-text":
+      return Array.from(input).length * 2;
     default:
       throw new Error("不支持的惰性演示操作");
   }
 }
 
 export function executePort(implementation, input) {
-  assertValue(implementation.abi.input, input, implementation.id + ".input");
+  assertValue(implementation.abi.input, input, implementation.id + "." + implementation.branch + ".input");
   const output = runOperation(implementation, input);
-  return assertValue(implementation.abi.output, output, implementation.id + ".output");
+  return assertValue(implementation.abi.output, output, implementation.id + "." + implementation.branch + ".output");
 }
 
 export function reproduceWitness(implementation, witness) {
   const result = executePort(implementation, witness.input);
   if (canonical(result) !== canonical(witness.output)) {
-    throw new Error("产物执行结果无法重现出口见证 " + witness.id);
+    throw new Error("产物执行结果无法重现出口见证 " + implementation.id + " · " + implementation.branch);
   }
   return result;
 }

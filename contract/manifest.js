@@ -1,14 +1,16 @@
 import {
-  FormatError, digest, fields, id, list, namedRows, oneOf, textValue
+  FormatError, digest, fields, id, list, namedRows, oneOf, textValue, unique
 } from "./fields.js";
 import { parseInterval, parseVersion } from "./version.js";
 import { parseSignature, assertValue } from "./abi.js";
+import { branchKey } from "./branch.js";
 import { readHandoffTemplate } from "./handoff.js";
 
 export function readDeclaration(raw, path) {
-  fields(raw, ["id", "label", "capability", "host", "version", "abi"], path);
+  fields(raw, ["id", "branch", "label", "capability", "host", "version", "abi"], path);
   return {
     id: id(raw.id, path + ".id"),
+    branch: id(raw.branch, path + ".branch"),
     label: textValue(raw.label, path + ".label"),
     capability: id(raw.capability, path + ".capability"),
     host: parseInterval(raw.host, path + ".host"),
@@ -21,11 +23,17 @@ export function readManifest(raw) {
   const path = "manifest";
   fields(raw, ["schema", "plugin", "build", "label", "exports"], path);
   oneOf(raw.schema, [1], path + ".schema");
+  const exports = unique(
+    raw.exports.map((row, index) => readDeclaration(row, path + ".exports[" + index + "]")),
+    declaration => branchKey(declaration.id, declaration.branch),
+    path + ".exports"
+  );
+  if (!exports.length) throw new FormatError(path, "声明清单至少需要一个出口分支");
   return {
     plugin: id(raw.plugin, path + ".plugin"),
     build: id(raw.build, path + ".build"),
     label: textValue(raw.label, path + ".label"),
-    exports: namedRows(raw.exports, path + ".exports", readDeclaration)
+    exports
   };
 }
 

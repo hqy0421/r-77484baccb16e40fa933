@@ -1,12 +1,14 @@
 import { approvalCandidates } from "../audit/report.js";
 import { canonical, fields, id, list, ordinal, textValue, digest, unique, oneOf } from "../contract/fields.js";
 import { parseSignature } from "../contract/abi.js";
+import { branchKey } from "../contract/branch.js";
 
 function readPort(raw, path) {
-  fields(raw, ["port", "capability", "version", "abi", "artifact", "digest"], path);
+  fields(raw, ["port", "branch", "capability", "version", "abi", "artifact", "digest"], path);
   parseSignature(raw.abi, path + ".abi");
   return {
     port: id(raw.port, path + ".port"),
+    branch: id(raw.branch, path + ".branch"),
     capability: id(raw.capability, path + ".capability"),
     version: textValue(raw.version, path + ".version", 32),
     abi: raw.abi,
@@ -27,7 +29,7 @@ function readApproval(raw, path) {
     operator: textValue(raw.operator, path + ".operator"),
     reason: textValue(raw.reason, path + ".reason", 300),
     at: textValue(raw.at, path + ".at"),
-    ports: unique(ports, port => port.port, path)
+    ports: unique(ports, port => branchKey(port.port, port.branch), path)
   };
 }
 
@@ -81,7 +83,10 @@ export class ApprovalLedger {
     if (!approval || approval.key !== report.key) return null;
     let candidates;
     try {
-      candidates = approvalCandidates(report, approval.ports.map(port => port.port));
+      candidates = approvalCandidates(
+        report,
+        approval.ports.map(port => branchKey(port.port, port.branch))
+      );
     } catch {
       return null;
     }
@@ -117,17 +122,17 @@ export class ApprovalLedger {
 }
 
 export function approvalDiff(previous, current) {
-  const old = new Map((previous?.ports ?? []).map(port => [port.port, port]));
-  const next = new Map((current?.ports ?? []).map(port => [port.port, port]));
-  return [...new Set([...old.keys(), ...next.keys()])].sort().map(id => {
-    const before = old.get(id);
-    const after = next.get(id);
+  const old = new Map((previous?.ports ?? []).map(port => [branchKey(port.port, port.branch), port]));
+  const next = new Map((current?.ports ?? []).map(port => [branchKey(port.port, port.branch), port]));
+  return [...new Set([...old.keys(), ...next.keys()])].sort().map(key => {
+    const before = old.get(key);
+    const after = next.get(key);
     let status;
     if (!before) status = "granted";
     else if (!after) status = "withdrawn";
     else if (canonical(before) === canonical(after)) status = "retained";
     else status = "changed";
-    return { id, before, after, status };
+    return { key, before, after, status };
   });
 }
 

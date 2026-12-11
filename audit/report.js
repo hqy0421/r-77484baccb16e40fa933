@@ -1,4 +1,4 @@
-import { auditPort, portIdentity } from "./port.js";
+import { auditPort } from "./port.js";
 import { canonical } from "../contract/fields.js";
 
 export function reportBuild(build, host) {
@@ -7,7 +7,7 @@ export function reportBuild(build, host) {
     ...build.index.ports.filter(port => port.visibility === "public").map(row => row.id),
     ...build.witnesses.witnesses.map(row => row.id)
   ]);
-  const rows = Array.from(ids).sort().map(id => auditPort(build, host, id));
+  const rows = Array.from(ids).sort().flatMap(id => auditPort(build, host, id));
   const plugin = build.manifest.plugin;
   const identity = {
     build: build.entry.id,
@@ -27,6 +27,7 @@ export function reportBuild(build, host) {
     build: build.entry.id,
     label: build.manifest.label,
     key: canonical(identity),
+    evidence: build,
     rows,
     findings,
     counts: {
@@ -40,11 +41,11 @@ export function reportBuild(build, host) {
 }
 
 export function eligiblePorts(report) {
-  return report.rows.filter(row => row.eligible).map(row => row.id);
+  return report.rows.filter(row => row.eligible).map(row => row.key);
 }
 
 function indexRows(report) {
-  return new Map(report.rows.map(row => [row.id, row]));
+  return new Map(report.rows.map(row => [row.key, row]));
 }
 
 function changedFields(left, right) {
@@ -66,14 +67,16 @@ export function compareReports(previous, current) {
   const old = indexRows(previous);
   const next = indexRows(current);
   const names = new Set([...old.keys(), ...next.keys()]);
-  return Array.from(names).sort().map(id => {
-    const before = old.get(id);
-    const after = next.get(id);
-    if (!before) return { id, kind: "added", changes: ["新增"], before: null, after };
-    if (!after) return { id, kind: "removed", changes: ["移除"], before, after: null };
+  return Array.from(names).sort().map(key => {
+    const before = old.get(key);
+    const after = next.get(key);
+    if (!before) return { key, id: after.id, branch: after.branch, kind: "added", changes: ["新增"], before: null, after };
+    if (!after) return { key, id: before.id, branch: before.branch, kind: "removed", changes: ["移除"], before, after: null };
     const changes = changedFields(before, after);
     return {
-      id,
+      key,
+      id: before.id,
+      branch: before.branch,
       kind: changes.length ? "changed" : "same",
       changes,
       before,
@@ -84,16 +87,28 @@ export function compareReports(previous, current) {
 
 export function approvalCandidates(report, selected) {
   if (new Set(selected).size !== selected.length) {
-    throw new Error("批准集合包含重复出口");
+    throw new Error("批准集合包含重复出口分支");
   }
-  return selected.slice().sort().map(id => {
-    const row = report.rows.find(row => row.id === id);
-    if (!row) throw new Error("批准范围含未编目出口 " + id);
-    if (!row.eligible) throw new Error("审计隔离出口不能批准 " + id);
+  return selected.slice().sort().map(key => {
+    const row = report.rows.find(row => row.key === key);
+    if (!row) throw new Error("批准范围含未编目出口分支 " + key);
+    if (!row.eligible) throw new Error("审计隔离出口分支不能批准 " + key);
     return portIdentity(row);
   });
 }
 
-export function reportRow(report, portId) {
-  return report.rows.find(row => row.id === portId) ?? null;
+export function reportRow(report, key) {
+  return report.rows.find(row => row.key === key) ?? null;
+}
+
+export function portIdentity(row) {
+  return {
+    port: row.id,
+    branch: row.branch,
+    capability: row.declaration.capability,
+    version: row.declaration.version.text,
+    abi: row.declaration.abi,
+    artifact: row.artifact.id,
+    digest: row.artifact.digest
+  };
 }

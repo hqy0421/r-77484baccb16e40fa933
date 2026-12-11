@@ -149,10 +149,10 @@ async function drive(protocol, url, version) {
   await protocol.send("Network.setCacheDisabled", { cacheDisabled: true });
   await protocol.send("Page.navigate", { url });
   await idle();
-  assert.equal(await get('document.querySelector("#approve-short-label").disabled'), true);
-  assert.equal(await get('document.querySelector("#approve-new-count").disabled'), true);
-  assert.equal(await get('document.querySelector("#approve-unused-preview").disabled'), true);
-  await click("approve-caption");
+  assert.equal(await get('document.querySelector("#approve-short-label-main").disabled'), true);
+  assert.equal(await get('document.querySelector("#approve-new-count-main").disabled'), true);
+  assert.equal(await get('document.querySelector("#approve-unused-preview-main").disabled'), true);
+  await click("approve-caption-main");
   assert.equal(await get("document.querySelector('#scope-preview').dataset.state"), "draft");
   assert.match(await get("document.querySelector('#scope-preview').textContent"), /将可确认/);
   assert.equal((await resources()).length, 0);
@@ -164,6 +164,12 @@ async function drive(protocol, url, version) {
   assert.equal(await get('document.querySelector("#execute-confirmation").disabled'), true);
   assert.equal((await resources()).length, 0);
   pageChecks.push("caption-only: layout blocked before artifact fetch");
+
+  // 仅标题记录分支获准：同名排版出口的短标文本分支仍必须被阻断。
+  await choose("ticket-select", "layout-text-review");
+  assert.equal(await get('document.querySelector("#ticket-state").dataset.ready'), "false");
+  assert.match(await get("document.querySelector('.call-list').textContent"), /layout::short-text/);
+  pageChecks.push("record-branch approval did not release the same-name text branch");
 
   await choose("ticket-select", "title-review");
   assert.equal(await get('document.querySelector("#ticket-state").dataset.ready'), "true");
@@ -177,7 +183,7 @@ async function drive(protocol, url, version) {
   pageChecks.push("approved caption loaded and issued receipt #1");
 
   await click("view-audit");
-  await click("approve-layout");
+  await click("approve-layout-title");
   const secondApproval = await save("增加排版出口");
   await click("view-confirm");
   await choose("ticket-select", "layout-review");
@@ -190,6 +196,19 @@ async function drive(protocol, url, version) {
   assert.match(await get('document.querySelector("#confirmation-result").textContent'), /"width":12/);
   pageChecks.push("added layout: reused caption, fetched layout, issued receipt #2");
 
+  // 再批准同名出口的短标文本分支，文本确认单此时才能放行，且复用同一 layout 产物。
+  await click("view-audit");
+  await click("approve-layout-short-text");
+  await save("增加短标文本分支");
+  await click("view-confirm");
+  await choose("ticket-select", "layout-text-review");
+  assert.equal(await get('document.querySelector("#ticket-state").dataset.ready'), "true");
+  await click("execute-confirmation");
+  await find('document.querySelector("#confirmation-result")?.dataset.status === "confirmed"', "text branch confirmation");
+  assert.match(await get('document.querySelector("#confirmation-result").textContent'), /short-text/);
+  assert.match(await get('document.querySelector("#confirmation-result").textContent'), /封面短标"8/);
+  pageChecks.push("text branch confirmation only released after its own approval, reusing the layout artifact");
+
   await click("view-handoff");
   await choose("handoff-receipt", "2");
   assert.equal(await get('document.querySelector("#issue-handoff").disabled'), false);
@@ -200,7 +219,7 @@ async function drive(protocol, url, version) {
   pageChecks.push("layout receipt issued editor handoff #1 from the actual returned width");
 
   await click("view-audit");
-  await click("approve-layout");
+  await click("approve-layout-title");
   const thirdApproval = await save("撤出排版出口");
   await click("view-history");
   await click("receipt-2");
@@ -234,8 +253,8 @@ async function drive(protocol, url, version) {
   await click("reconcile");
   await idle();
   const inspection = await get('document.querySelector("[aria-label=见证复验结果]").textContent');
-  assert.match(inspection, /caption已复现/);
-  assert.match(inspection, /short-label已隔离/);
+  assert.match(inspection, /caption · main已复现/);
+  assert.match(inspection, /short-label · main已隔离/);
   pageChecks.push("comparison and on-demand reconciliation retained the missing-witness hold");
 
   await protocol.send("Page.reload");

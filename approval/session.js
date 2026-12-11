@@ -8,20 +8,20 @@ export class ApprovalSession {
     const snapshot = ledger.snapshot(report.build);
     const current = ledger.checkedApproval(report, snapshot.approval);
     this.startRevision = snapshot.revision;
-    this.original = new Set((current?.ports ?? []).map(port => port.port));
+    this.original = new Set((current?.ports ?? []).map(port => port.port + "::" + port.branch));
     this.selection = new Set(this.original);
     this.last = current;
   }
 
-  toggle(id, selected) {
-    const row = reportRow(this.report, id);
+  toggle(key, selected) {
+    const row = reportRow(this.report, key);
     if (!row?.eligible) {
       throw new Error("此项不能进入批准范围");
     }
     if (selected) {
-      this.selection.add(id);
+      this.selection.add(key);
     } else {
-      this.selection.delete(id);
+      this.selection.delete(key);
     }
   }
 
@@ -31,7 +31,7 @@ export class ApprovalSession {
 
   get dirty() {
     if (this.selection.size !== this.original.size) return true;
-    return [...this.selection].some(id => !this.original.has(id));
+    return [...this.selection].some(key => !this.original.has(key));
   }
 
   get stale() {
@@ -39,12 +39,14 @@ export class ApprovalSession {
   }
 
   changes() {
-    return this.report.rows.filter(row => row.eligible).map(row => ({
+    return this.report.rows.map(row => ({
+      key: row.key,
       id: row.id,
+      branch: row.branch,
       label: row.label,
-      selected: this.selection.has(row.id),
-      persisted: this.original.has(row.id),
-      changed: this.selection.has(row.id) !== this.original.has(row.id)
+      selected: this.selection.has(row.key),
+      persisted: this.original.has(row.key),
+      changed: this.selection.has(row.key) !== this.original.has(row.key)
     }));
   }
 

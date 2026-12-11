@@ -68,7 +68,7 @@ const deltaLabels = {
 function approvalEntry(entry, nextEarlier) {
   const changes = approvalDiff(nextEarlier, entry);
   const values = changes.map(row => [
-    codeText(row.id), deltaLabels[row.status],
+    codeText(row.key), deltaLabels[row.status],
     row.before?.version ?? "—",
     row.after?.version ?? "—"
   ]);
@@ -78,10 +78,10 @@ function approvalEntry(entry, nextEarlier) {
       ["复核人", entry.operator],
       ["理由", entry.reason],
       ["生效记录时间", displayTime(entry.at)],
-      ["现存出口", String(entry.ports.length)]
+      ["现存出口分支", String(entry.ports.length)]
     ]),
     values.length
-      ? details("批准变动", gridTable(["出口", "变化", "原版", "新版"], values, "批准范围变动"))
+      ? details("批准变动", gridTable(["出口分支", "变化", "原版", "新版"], values, "批准范围变动"))
       : message("批准范围为空。")
   );
 }

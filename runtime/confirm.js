@@ -30,6 +30,7 @@ export class ConfirmationService {
         receiptCalls.push({
           id: entry.id,
           port: entry.permit.port,
+          branch: entry.permit.branch,
           capability: entry.permit.capability,
           version: entry.permit.version,
           digest: entry.permit.digest,
@@ -75,11 +76,13 @@ export function classifyReceipt(report, approval, receipt, ticket = null) {
   }
   const reasons = [];
   for (const call of receipt.calls) {
-    const permit = approval.ports.find(port => port.port === call.port);
+    const permit = approval.ports.find(
+      port => port.port === call.port && port.branch === call.branch
+    );
     if (!permit) {
-      reasons.push(call.port + " 已撤出批准范围");
+      reasons.push(call.port + " · " + call.branch + " 已撤出批准范围");
     } else if (appliedPortKey(call) !== appliedPortKey(permit)) {
-      reasons.push(call.port + " 的批准身份已改变");
+      reasons.push(call.port + " · " + call.branch + " 的批准身份已改变");
     }
   }
   if (ticket) {

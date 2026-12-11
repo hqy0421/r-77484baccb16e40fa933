@@ -16,7 +16,6 @@ function sourceRows(template, draft) {
     ];
   });
 }
-
 function receiptOptions(state) {
   return [
     { id: "", label: "请选择确认单" },
@@ -66,10 +65,10 @@ function handoffEditor(state) {
 function recordedFields(record) {
   const rows = record.values.map(value => [
     value.label,
-    codeText(value.port),
+    codeText(value.port + " · " + value.branch),
     codeText(canonical(value.value))
   ]);
-  return details("看已签发的值", gridTable(["栏目", "确认出口", "值"], rows, "已签发的交接值"));
+  return details("看已签发的值", gridTable(["栏目", "确认出口分支", "值"], rows, "已签发的交接值"));
 }
 
 function handoffHistory(state) {

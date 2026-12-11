@@ -107,7 +107,7 @@ export class DeskModel {
       if (this.filter === "held" && row.eligible) return false;
       if (this.filter === "approved" && !this.session.original.has(row.id)) return false;
       if (!query) return true;
-      const haystack = [row.id, row.label, row.declaration?.capability, row.actual?.capability].join(" ");
+      const haystack = [row.id, row.branch, row.label, row.declaration?.capability, row.actual?.capability].join(" ");
       return haystack.toLowerCase().includes(query);
     });
   }

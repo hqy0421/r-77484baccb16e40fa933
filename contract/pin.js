@@ -1,12 +1,17 @@
 import { canonical } from "./fields.js";
+import { branchKey } from "./branch.js";
 
 export function appliedPortKey(permit) {
   return canonical({
+    port: permit.port,
+    branch: permit.branch,
     capability: permit.capability,
     version: permit.version,
     digest: permit.digest
   });
 }
+
+export { branchKey };
 
 export function matchCalls(receipt, plan) {
   const reasons = [];
@@ -15,8 +20,8 @@ export function matchCalls(receipt, plan) {
     const previous = pastCalls.get(call.id);
     if (!previous) {
       reasons.push(call.id + " 尚未确认");
-    } else if (previous.port !== call.port) {
-      reasons.push(call.id + " 现在使用 " + call.port);
+    } else if (previous.port !== call.port || previous.branch !== call.branch) {
+      reasons.push(call.id + " 现在使用 " + call.port + " · " + call.branch);
     } else if (canonical(previous.input) !== canonical(call.call.sample)) {
       reasons.push(call.id + " 的确认示例已改变");
     }

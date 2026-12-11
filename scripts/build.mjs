@@ -23,38 +23,62 @@ async function writeBuild(spec) {
   await mkdir(new URL(base + "artifacts/", dist), { recursive: true });
 
   const groups = new Map();
+  const exports = [];
+  const indexPorts = [];
+  const witnessRows = [];
+
   for (const port of ports) {
     if (!groups.has(port.group)) groups.set(port.group, []);
-    groups.get(port.group).push(port.implementation);
+    for (const branch of port.branches) {
+      groups.get(port.group).push({
+        id: port.id,
+        branch: branch.id,
+        ...branch.implementation
+      });
+      if (branch.declaration) {
+        exports.push({ id: port.id, branch: branch.id, ...branch.declaration });
+      }
+      indexPorts.push({
+        id: port.id,
+        branch: branch.id,
+        version: branch.implementation.version,
+        abi: branch.implementation.abi,
+        visibility: port.visibility,
+        artifact: port.group,
+        capability: branch.capability
+      });
+      if (branch.witness) {
+        witnessRows.push({
+          id: port.id,
+          branch: branch.id,
+          ...branch.witness
+        });
+      }
+    }
   }
+
   const artifacts = [];
-  for (const [id, ports] of groups) {
-    const body = { schema: 1, id, ports };
-    const digest = await writeDocument(base + "artifacts/" + id + ".json", body);
+  for (const [groupId, rows] of groups) {
+    const body = { schema: 1, id: groupId, ports: rows };
+    const digest = await writeDocument(base + "artifacts/" + groupId + ".json", body);
     const size = Buffer.byteLength(JSON.stringify(body, null, 2) + "\n");
-    artifacts.push({ id, size, digest });
+    artifacts.push({ id: groupId, size, digest });
   }
 
   const identity = { schema: 1, plugin, build: id };
   const manifestDigest = await writeDocument(base + "manifest.json", {
-    ...identity, label, exports: ports.map(port => port.declaration).filter(Boolean)
+    ...identity, label, exports
   });
   const indexDigest = await writeDocument(base + "index.json", {
-    ...identity, artifacts,
-    ports: ports.map(port => ({
-      id: port.implementation.id,
-      version: port.implementation.version,
-      abi: port.implementation.abi,
-      visibility: port.visibility,
-      artifact: port.group,
-      capability: port.capability
-    }))
+    ...identity, artifacts, ports: indexPorts
   });
   const witnessDigest = await writeDocument(base + "witness.json", {
     ...identity,
-    witnesses: ports.filter(port => port.witness).map(port => ({
-      ...port.witness, artifact: port.group,
-      artifactDigest: artifacts.find(row => row.id === port.group).digest
+    witnesses: witnessRows.map(row => ({
+      ...row,
+      artifact: indexPorts.find(port => port.id === row.id && port.branch === row.branch).artifact,
+      artifactDigest: artifacts.find(artifact => artifact.id ===
+        indexPorts.find(port => port.id === row.id && port.branch === row.branch).artifact).digest
     }))
   });
   return { id, label, manifestDigest, indexDigest, witnessDigest };
